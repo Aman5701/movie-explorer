@@ -1,65 +1,158 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { motion } from "framer-motion";
+import { useState } from "react";
+import axios from "axios";
+import SearchBar from "@/components/SearchBar";
+import SkeletonCard from "@/components/SkeletonCard";
+import MovieCard from "@/components/MovieCard";
+import CategorySection from "@/components/CategorySection";
+import RecommendedMoviesRow from "@/components/RecommendedMoviesRow";
+
+type Movie = {
+  Title: string;
+  Year: string;
+  imdbID: string;
+  Poster: string;
+};
+
+export default function HomePage() {
+  const [loading, setLoading] = useState(false);
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState("");
+  const [totalResults, setTotalResults] = useState(0);
+
+  const fetchMovies = async (searchQuery: string, pageNum = 1) => {
+    if (!searchQuery.trim()) return;
+    const key = process.env.NEXT_PUBLIC_OMDB_API_KEY;
+
+    try {
+      setLoading(true);
+      setSearched(true);
+      setQuery(searchQuery);
+
+      const res = await axios.get(
+        `https://www.omdbapi.com/?apikey=${key}&s=${searchQuery}&page=${pageNum}`
+      );
+
+      const nextPageRes =
+        pageNum * 2 <= Math.ceil(parseInt(res.data.totalResults || "0") / 10)
+          ? await axios.get(
+              `https://www.omdbapi.com/?apikey=${key}&s=${searchQuery}&page=${
+                pageNum + 1
+              }`
+            )
+          : null;
+
+      const combinedResults = [
+        ...(res.data.Search || []),
+        ...(nextPageRes?.data.Search || []),
+      ];
+
+      setMovies(combinedResults.slice(0, 20));
+      setTotalResults(parseInt(res.data.totalResults || "0"));
+      setPage(pageNum);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const totalPages = Math.ceil(totalResults / 20);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="min-h-screen text-white px-6 pb-16">
+      {/* Hero Section */}
+      <motion.div
+        className="text-center mt-12 mb-10"
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+      >
+        <h1 className="text-5xl font-extrabold mb-4 gradient-text">
+          Discover Movies You’ll Love
+        </h1>
+        <p className="text-gray-400 text-lg">
+          Search, explore, and create your own cinematic watchlist 🎥
+        </p>
+      </motion.div>
+
+      {/* Search Bar */}
+      <SearchBar onSearch={(q) => fetchMovies(q, 1)} />
+
+      {/* Movie Results */}
+      <div className="mt-10">
+        {loading ? (
+          <motion.div
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+          >
+            {Array.from({ length: 20 }).map((_, index) => (
+              <SkeletonCard key={index} />
+            ))}
+          </motion.div>
+        ) : movies.length > 0 ? (
+          <>
+            <motion.div
+              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              {movies.map((movie, index) => (
+                <MovieCard key={`${movie.imdbID}-${index}`} movie={movie} />
+              ))}
+            </motion.div>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex justify-center items-center gap-4 mt-10">
+                <button
+                  onClick={() => fetchMovies(query, Math.max(1, page - 1))}
+                  disabled={page === 1}
+                  className={`px-4 py-2 rounded-lg font-semibold ${
+                    page === 1
+                      ? "bg-gray-700 text-gray-400 cursor-not-allowed"
+                      : "bg-blue-600 hover:bg-blue-700"
+                  }`}
+                >
+                  Prev
+                </button>
+                <span className="text-gray-300">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  onClick={() => fetchMovies(query, Math.min(totalPages, page + 1))}
+                  disabled={page === totalPages}
+                  className={`px-4 py-2 rounded-lg font-semibold ${
+                    page === totalPages
+                      ? "bg-gray-700 text-gray-400 cursor-not-allowed"
+                      : "bg-blue-600 hover:bg-blue-700"
+                  }`}
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </>
+        ) : searched ? (
+          <p className="text-center text-gray-500 mt-20">
+            No movies found. Try another search 🎞️
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        ) : (
+          <>
+            <p className="text-center text-gray-500 mt-20">
+              Start typing above to explore the world of cinema 🍿
+            </p>
+            <CategorySection />
+          </>
+        )}
+      </div>
+
+      {/* Recommended Movies Row (AI-based) */}
+      <RecommendedMoviesRow />
     </div>
   );
 }
